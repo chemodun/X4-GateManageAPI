@@ -195,6 +195,12 @@ Currently, there is only one mod that uses this API - `Gate Manager`, from versi
 
 ## Changelog
 
+### [1.03] - 2026-12-??
+
+- Fixed
+  - `connect_gates` wrote three `unknown key 'isaccelerator'` errors to the log on every call
+  - A `destroy_gate` sent from the callback of another `destroy_gate` got no answer
+
 ### [1.02] - 2026-09-08
 
 - Fixed

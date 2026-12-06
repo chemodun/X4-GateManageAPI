@@ -336,10 +336,11 @@
                 chance="100" filter="scripts" />
               <set_value name="$args.$result" exact="'success'" />
               <set_value name="$args.$info" exact="'GatesDestroyed'" />
+              <!-- cleared first: a destroy_gate sent from the callback stores its own args -->
+              <clear_list list="$LastArgs" />
               <do_if value="$args.$callback? and @$args.$callback != null">
                 <signal_cue_instantly cue="$args.$callback" param="$args" />
               </do_if>
-              <clear_list list="$LastArgs" />
             </do_else>
             <remove_value name="$args" />
           </actions>

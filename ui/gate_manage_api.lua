@@ -311,24 +311,6 @@ function GateManageAPI.ConnectGates(args)
     return
   end
 
-  local gateSourceIsAccelerator = GetComponentData(gateSource, "isaccelerator")
-  local gateTargetIsAccelerator = GetComponentData(gateTarget, "isaccelerator")
-
-  debugTrace(string.format("Gate source %s is accelerator: %s", tostring(gateSource), tostring(gateSourceIsAccelerator)))
-  debugTrace(string.format("Gate target %s is accelerator: %s", tostring(gateTarget), tostring(gateTargetIsAccelerator)))
-
-  if gateSourceIsAccelerator ~= gateTargetIsAccelerator then
-    args.info = "IncompatibleGates"
-    reportError(args)
-    return
-  end
-
-  local sourceGateMacro = GetComponentData(gateSource, "macro")
-  local sourceMacroIsAccelerator = GetMacroData(sourceGateMacro, "isaccelerator")
-
-  debugTrace(string.format("Gate source macro %s is accelerator: %s", tostring(sourceGateMacro), tostring(sourceMacroIsAccelerator)))
-
-
   local sectorSource = GetComponentData(gateSource, "sector")
   local sectorTarget = GetComponentData(gateTarget, "sector")
 
