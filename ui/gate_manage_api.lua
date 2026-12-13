@@ -1,3 +1,4 @@
+---@diagnostic disable-next-line: unresolved-require
 local ffi = require("ffi")
 local C = ffi.C
 
@@ -33,21 +34,21 @@ ffi.cdef [[
 ]]
 
 local GateManageAPI = {
+  ---@type any
   playerId = 0,
   gatesTable = {},
   acceleratorsTable = {},
+  configBlackboard = "$GateManageAPIConfig",
+  debugLevel = "none",
 }
 
-local Lib = require("extensions.sn_mod_support_apis.ui.Library")
-
-local function debugTrace(message)
-  local text = "Gate_Manage_API: " .. message
-  if type(DebugError) == "function" then
-    DebugError(text)
-  else
-    print(text)
-  end
+local function logText(message)
+  return "Gate Manage API: " .. message
 end
+
+local function Error(message) UIError(logText(message)) end
+local function Debug(message) if GateManageAPI.debugLevel ~= "none" then UIDebug(logText(message)) end end
+local function Trace(message) if GateManageAPI.debugLevel == "trace" then UITrace(logText(message)) end end
 
 local function getPlayerId()
   local current = C.GetPlayerID()
@@ -57,9 +58,18 @@ local function getPlayerId()
 
   local converted = ConvertStringTo64Bit(tostring(current))
   if converted ~= 0 and converted ~= GateManageAPI.playerId then
-    debugTrace("updating player_id to " .. tostring(converted))
+    Trace("updating player_id to " .. tostring(converted))
     GateManageAPI.playerId = converted
   end
+end
+
+function GateManageAPI.ReadConfig()
+  getPlayerId()
+  if GateManageAPI.playerId == 0 then
+    return
+  end
+  local cfg = GetNPCBlackboard(GateManageAPI.playerId, GateManageAPI.configBlackboard)
+  GateManageAPI.debugLevel = tostring(type(cfg) == "table" and cfg.debugLevel or "none")
 end
 
 local function toUniverseId(value)
@@ -87,12 +97,12 @@ end
 local function RevertAndApplyMapRotation()
   local pi = math.pi
   local twoPi = 2 * pi
-  local menu = Lib.Get_Egosoft_Menu("MapMenu")
-  debugTrace("MapMenu is " .. tostring(menu))
+  local menu = Helper.getMenu("MapMenu")
+  Trace("MapMenu is " .. tostring(menu))
   if menu and menu.holomap and (menu.holomap ~= 0) then
     local mapstate = ffi.new("HoloMapState")
     C.GetMapState(menu.holomap, mapstate)
-    debugTrace(string.format("MapState: pitch %f, yaw %f, roll %f", mapstate.offset.pitch, mapstate.offset.yaw,
+    Trace(string.format("MapState: pitch %f, yaw %f, roll %f", mapstate.offset.pitch, mapstate.offset.yaw,
       mapstate.offset.roll))
     -- modulo in Lua can be tricky with negatives, so use this pattern
     local angle = (mapstate.offset.yaw + pi) % twoPi
@@ -101,7 +111,7 @@ local function RevertAndApplyMapRotation()
     end
     return angle
   else
-    debugTrace("No MapMenu or holomap, returning pi" .. tostring(pi))
+    Trace("No MapMenu or holomap, returning pi" .. tostring(pi))
     return pi
   end
 end
@@ -125,11 +135,16 @@ local function toPosRot(offset, rotation)
   return posRot
 end
 
+-- Answers queue up until MD takes them, so several answers in one frame all arrive.
 local function recordResult(data)
-  debugTrace("recordResult called for command " .. tostring(data and data.command) .. " with result " .. tostring(data and data.result))
+  Trace("recordResult called for command " .. tostring(data and data.command) .. " with result " .. tostring(data and data.result))
   if GateManageAPI.playerId ~= 0 then
-    local payload = data or {}
-    SetNPCBlackboard(GateManageAPI.playerId, "$GateManageAPIResponse", payload)
+    local list = GetNPCBlackboard(GateManageAPI.playerId, "$GateManageAPIResponses")
+    if type(list) ~= "table" then
+      list = {}
+    end
+    list[#list + 1] = data or {}
+    SetNPCBlackboard(GateManageAPI.playerId, "$GateManageAPIResponses", list)
     AddUITriggeredEvent("Gate_Manage_API", "Response")
   end
 end
@@ -139,7 +154,7 @@ local function reportError(data)
   data.result = "error"
   recordResult(data)
 
-  local message = "Gate_Manage_API error"
+  local message = "request " .. tostring(data.command) .. " refused"
   if data.info then
     message = message .. ": " .. tostring(data.info)
   end
@@ -147,7 +162,7 @@ local function reportError(data)
     message = message .. " (" .. tostring(data.detail) .. ")"
   end
 
-  DebugError(message)
+  Debug(message)
 end
 
 local function reportSuccess(data)
@@ -157,23 +172,24 @@ local function reportSuccess(data)
 end
 
 
+-- Every request queued since the last call; one event per request, so later events of a frame find none.
 local function getArgs()
   if GateManageAPI.playerId == 0 then
-    debugTrace("getArgs unable to resolve player id")
+    Error("getArgs unable to resolve player id")
   else
     local list = GetNPCBlackboard(GateManageAPI.playerId, "$GateManageAPIRequest")
     if type(list) == "table" then
-      debugTrace("getArgs retrieved " .. tostring(#list) .. " entries from blackboard")
-      local args = list[#list]
+      Trace("getArgs retrieved " .. tostring(#list) .. " entries from blackboard")
       SetNPCBlackboard(GateManageAPI.playerId, "$GateManageAPIRequest", nil)
-      return args
+      return list
     elseif list ~= nil then
-      debugTrace("getArgs received non-table payload of type " .. type(list))
+      Error("getArgs received non-table payload of type " .. type(list))
+      SetNPCBlackboard(GateManageAPI.playerId, "$GateManageAPIRequest", nil)
     else
-      debugTrace("getArgs found no blackboard entries for player " .. tostring(GateManageAPI.playerId))
+      Trace("getArgs found no queued requests")
     end
   end
-  return nil
+  return {}
 end
 
 local function gate_destination_id(id)
@@ -213,16 +229,15 @@ function GateManageAPI.CollectGateMacros()
             macroEntry.isAccelerator = false
             table.insert(GateManageAPI.gatesTable, macroEntry)
           end
-          debugTrace("Found gate macro: " .. macro .. " (" .. name .. "), isAccelerator=" .. tostring(macroEntry.isAccelerator))
+          Trace("Found gate macro: " .. macro .. " (" .. name .. "), isAccelerator=" .. tostring(macroEntry.isAccelerator))
         end
       end
     end
   end
-  debugTrace("Collected " .. tostring(#GateManageAPI.gatesTable) .. " gate macros and " .. tostring(#GateManageAPI.acceleratorsTable) .. " accelerator macros")
+  Debug("Collected " .. tostring(#GateManageAPI.gatesTable) .. " gate macros and " .. tostring(#GateManageAPI.acceleratorsTable) .. " accelerator macros")
 end
 
 function GateManageAPI.CreateGate(args)
-  debugTrace("CreateGate called in sector " .. GetComponentData(args.sector, "macro"))
   local sector = toUniverseId(args.sector)
   local macroId = args.macroId
   if sector == 0 then
@@ -230,6 +245,7 @@ function GateManageAPI.CreateGate(args)
     reportError(args)
     return
   end
+  Trace("CreateGate called in sector " .. tostring(GetComponentData(sector, "macro")))
   if not macroId or macroId == "" then
     args.info = "MissingMacro"
     reportError(args)
@@ -250,12 +266,12 @@ function GateManageAPI.CreateGate(args)
     return
   end
 
-  local menu = Lib.Get_Egosoft_Menu("MapMenu")
-  debugTrace("MapMenu is " .. tostring(menu))
+  local menu = Helper.getMenu("MapMenu")
+  Trace("MapMenu is " .. tostring(menu))
   if menu and menu.holomap and (menu.holomap ~= 0) then
     local mapstate = ffi.new("HoloMapState")
     C.GetMapState(menu.holomap, mapstate)
-    debugTrace(string.format("MapState: pitch %f, yaw %f, roll %f", mapstate.offset.pitch, mapstate.offset.yaw,
+    Trace(string.format("MapState: pitch %f, yaw %f, roll %f", mapstate.offset.pitch, mapstate.offset.yaw,
       mapstate.offset.roll))
   end
 
@@ -265,24 +281,25 @@ function GateManageAPI.CreateGate(args)
   else
     posRot = toPosRot(args.offset, args.rotation)
   end
-  debugTrace(string.format("Spawning gate with macro %s at x=%f, y=%f, z=%f, yaw=%f, pitch=%f, roll=%f", macroId, posRot.x, posRot.y,
+  Trace(string.format("Spawning gate with macro %s at x=%f, y=%f, z=%f, yaw=%f, pitch=%f, roll=%f", macroId, posRot.x, posRot.y,
     posRot.z, posRot.yaw, posRot.pitch, posRot.roll))
 
   local ownerId = args.ownerId
   if not ownerId or ownerId == "" or ownerId == "null" then
     ownerId = "ownerless"
   end
-  debugTrace("Using owner ID: " .. tostring(ownerId))
+  Trace("Using owner ID: " .. tostring(ownerId))
 
   local object = C.SpawnObjectAtPos2(macroId, sector, posRot, ownerId)
 
   if object == nil or object == 0 then
+    Error("spawning " .. tostring(macroId) .. " failed")
     args.info = "SpawnFailed"
     reportError(args)
     return
   end
   C.SetKnownTo(object, "player")
-  debugTrace("SpawnObjectAtPos returned object " .. GetComponentData(ConvertStringToLuaID(tostring(object)), "name"))
+  Debug("SpawnObjectAtPos returned object " .. GetComponentData(ConvertStringToLuaID(tostring(object)), "name"))
 
   args.info = "GateCreated"
   args.gate = ConvertStringToLuaID(tostring(object))
@@ -315,12 +332,12 @@ function GateManageAPI.ConnectGates(args)
   local sectorTarget = GetComponentData(gateTarget, "sector")
 
   C.AddGateConnection(gateSource, gateTarget)
-  local menu = Lib.Get_Egosoft_Menu("MapMenu")
-  debugTrace("MapMenu is " .. tostring(menu))
+  local menu = Helper.getMenu("MapMenu")
+  Trace("MapMenu is " .. tostring(menu))
   if menu and menu.holomap and (menu.holomap ~= 0) then
     menu.selectedcomponents = {}
   end
-  debugTrace(string.format("Connected gates %s (%s) <-> %s (%s)", tostring(gateSource), sectorSource,
+  Debug(string.format("Connected gates %s (%s) <-> %s (%s)", tostring(gateSource), sectorSource,
     tostring(gateTarget),
     sectorTarget))
   args.info = "GatesConnected"
@@ -353,7 +370,7 @@ function GateManageAPI.DisconnectGate(args)
 
   C.RemoveGateConnection(gateSource, gateTarget)
 
-  debugTrace(string.format("Disconnected gate %s (%s) from %s (%s)", tostring(gateSource), sectorSource,
+  Debug(string.format("Disconnected gate %s (%s) from %s (%s)", tostring(gateSource), sectorSource,
     tostring(gateTarget), sectorTarget))
 
   args.info = "GateDisconnected"
@@ -361,14 +378,15 @@ function GateManageAPI.DisconnectGate(args)
 end
 
 function GateManageAPI.MarkGateOnMap(args)
-  local gate = tostring(args.gate)
-  if not gate or gate == "" then
-    reportError({ info = "InvalidGateID" })
+  if not args.gate then
+    args.info = "InvalidGateID"
+    reportError(args)
     return
   end
+  local gate = tostring(args.gate)
 
-  local menu = Lib.Get_Egosoft_Menu("MapMenu")
-  debugTrace("MapMenu is " .. tostring(menu) .. " for gate " .. gate)
+  local menu = Helper.getMenu("MapMenu")
+  Trace("MapMenu is " .. tostring(menu) .. " for gate " .. gate)
   if menu and menu.holomap and (menu.holomap ~= 0) then
     menu.selectedcomponents = {}
     if (args.command == "unmark_gate") then
@@ -387,14 +405,8 @@ function GateManageAPI.MarkGateOnMap(args)
   reportSuccess(args)
 end
 
-function GateManageAPI.ProcessRequest(_, _)
-  local args = getArgs()
-  if not args or type(args) ~= "table" then
-    debugTrace("ProcessRequest invoked without args or invalid args")
-    reportError({ info = "MissingArgs" })
-    return
-  end
-  debugTrace("ProcessRequest received command: " .. tostring(args.command))
+local function processOne(args)
+  Trace("ProcessRequest received command: " .. tostring(args.command))
   if args.command == "build_gate" then
     GateManageAPI.CreateGate(args)
   elseif args.command == "connect_gates" then
@@ -408,14 +420,32 @@ function GateManageAPI.ProcessRequest(_, _)
     args.accelerators = GateManageAPI.acceleratorsTable
     reportSuccess(args)
   else
-    debugTrace("ProcessRequest received unknown command: " .. tostring(args.command))
+    Debug("ProcessRequest received unknown command: " .. tostring(args.command))
     args.info = "UnknownCommand"
     reportError(args)
   end
 end
 
+function GateManageAPI.ProcessRequest(_, _)
+  for _, args in ipairs(getArgs()) do
+    if type(args) ~= "table" then
+      Error("ProcessRequest skipped an entry of type " .. type(args))
+    else
+      local ok, err = pcall(processOne, args)
+      if not ok then
+        Error("request " .. tostring(args.command) .. " failed: " .. tostring(err))
+        args.info = "LuaError"
+        args.detail = tostring(err)
+        reportError(args)
+      end
+    end
+  end
+end
+
 function GateManageAPI.Init()
-  getPlayerId()
+  GateManageAPI.ReadConfig()
+  ---@diagnostic disable-next-line: undefined-global
+  RegisterEvent("GateManageAPI.ConfigChanged", GateManageAPI.ReadConfig)
   ---@diagnostic disable-next-line: undefined-global
   RegisterEvent("GateManageAPI.Request", GateManageAPI.ProcessRequest)
   AddUITriggeredEvent("Gate_Manage_API", "Reloaded")

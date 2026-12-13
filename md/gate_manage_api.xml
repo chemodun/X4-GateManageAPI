@@ -2,18 +2,59 @@
 <mdscript name="Gate_Manage_API" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
   <cues>
 
-    <cue name="Main">
+    <library name="ReadDebugChances" purpose="include_actions">
       <actions>
-        <debug_text text="'Gate_Manage_API: Main'" chance="100" filter="scripts" />
+        <set_value name="$gmaDebugLevel" exact="if @player.entity.$GateManageAPIConfig.$debugLevel != null
+          then player.entity.$GateManageAPIConfig.$debugLevel else 'none'" />
+        <set_value name="$debugChance" exact="if @$gmaDebugLevel == null or @$gmaDebugLevel == 'none' then 0 else 100" />
+        <set_value name="$traceChance" exact="if @$gmaDebugLevel == 'trace' then 100 else 0" />
+        <remove_value name="$gmaDebugLevel" />
+      </actions>
+    </library>
+
+    <library name="ClearDebugChances" purpose="include_actions">
+      <actions>
+        <remove_value name="$debugChance" />
+        <remove_value name="$traceChance" />
+      </actions>
+    </library>
+
+    <!-- The Lua side reads this table on every change -->
+    <library name="Ensure_Config" purpose="include_actions">
+      <actions>
+        <set_value name="$cfg" exact="table[
+          $debugLevel = 'none',
+        ]" />
+        <do_if value="@player.entity.$GateManageAPIConfig == null">
+          <set_value name="player.entity.$GateManageAPIConfig" exact="$cfg" />
+        </do_if>
+        <do_else>
+          <do_for_each name="$key" in="$cfg">
+            <do_if value="not player.entity.$GateManageAPIConfig.{$key}?">
+              <set_value name="player.entity.$GateManageAPIConfig.{$key}" exact="$cfg.{$key}" />
+            </do_if>
+          </do_for_each>
+        </do_else>
+        <remove_value name="$cfg" />
+      </actions>
+    </library>
+
+    <cue name="Main" version="2">
+      <actions>
+        <include_actions ref="Ensure_Config" />
+        <include_actions ref="ReadDebugChances" />
+        <debug_text text="'Gate Manage API: started'" chance="$debugChance" />
+        <include_actions ref="ClearDebugChances" />
         <create_group groupname="$GatesToDestroy" />
         <create_list name="$LastArgs" />
       </actions>
       <cues>
-        <cue name="On_Reload" instantiate="true">
+        <cue name="On_Reload" instantiate="true" version="2">
           <conditions>
             <event_ui_triggered screen="'Gate_Manage_API'" control="'Reloaded'" />
           </conditions>
           <actions>
+            <include_actions ref="Ensure_Config" />
             <do_if value="not $GatesToDestroy? or @$GatesToDestroy == null">
               <create_group groupname="$GatesToDestroy" />
             </do_if>
@@ -22,7 +63,10 @@
               <create_list name="$LastArgs" />
             </do_if>
             <clear_list list="$LastArgs" />
-            <debug_text text="'Gate_Manage_API: On_Reload'" chance="100" filter="scripts" />
+            <remove_value name="player.entity.$GateManageAPIResponse" />
+            <include_actions ref="ReadDebugChances" />
+            <debug_text text="'Gate Manage API: Lua side started'" chance="$debugChance" />
+            <include_actions ref="ClearDebugChances" />
             <signal_cue_instantly cue="Reloaded" />
           </actions>
         </cue>
@@ -35,14 +79,14 @@
           returns: none
           -->
 
-        <cue name="Reloaded" instantiate="true">
+        <cue name="Reloaded" instantiate="true" version="2">
           <conditions>
             <event_cue_signalled />
           </conditions>
           <actions>
-            <debug_text text="'Gate_Manage_API: Reloaded'"
-              chance="100" filter="general" />
-
+            <include_actions ref="ReadDebugChances" />
+            <debug_text text="'Gate Manage API: Reloaded signalled'" chance="$traceChance" />
+            <include_actions ref="ClearDebugChances" />
           </actions>
         </cue>
 
@@ -87,45 +131,40 @@
             - $callback: function name (required)
         -->
 
-        <cue name="Request" instantiate="true" version="2">
+        <cue name="Request" instantiate="true" version="3">
           <conditions>
             <event_cue_signalled />
           </conditions>
           <actions>
+            <include_actions ref="ReadDebugChances" />
             <set_value name="$args" exact="event.param.clone" />
             <do_if value="not $args? or $args == null">
-              <debug_text text="'Gate_Manage_API: Request invoked without valid args table.'"
-                chance="100" filter="scripts" />
+              <debug_text text="'Gate Manage API: Request without a valid args table'" chance="$debugChance" />
             </do_if>
             <do_else>
-              <debug_text text="'Gate_Manage_API: Request invoked with args: %s'.[$args]"
-                chance="100" filter="scripts" />
+              <debug_text text="'Gate Manage API: Request with args: %s'.[$args]" chance="$traceChance" />
               <set_value name="$command" exact="@$args.$command" />
               <set_value name="$callback" exact="@$args.$callback" />
               <set_value name="$errorInfo" exact="null" />
               <set_value name="$errorDetail" exact="null" />
               <do_if value="not $command? or @$command == '' or @$command == null">
-                <debug_text text="'Gate_Manage_API: Request invoked without command.'"
-                  chance="100" filter="scripts" />
+                <debug_text text="'Gate Manage API: Request without a command'" chance="$traceChance" />
                 <set_value name="$errorInfo" exact="'InvalidCommand'" />
                 <set_value name="$errorDetail" exact="'Command is missing or invalid'" />
               </do_if>
               <do_elseif value="$command == 'build_gate'">
                 <do_if value="not $args.$sector? or @$args.$sector == null or not @$args.$sector.isclass.{class.sector}">
-                  <debug_text text="'Gate_Manage_API: build_gate invoked without valid sector.'"
-                    chance="100" filter="scripts" />
+                  <debug_text text="'Gate Manage API: build_gate without a valid sector'" chance="$traceChance" />
                   <set_value name="$errorInfo" exact="'InvalidSector'" />
                   <set_value name="$errorDetail" exact="'Sector is missing or invalid'" />
                 </do_if>
                 <do_if value="not $args.$macroId? or @$args.$macroId == null">
-                  <debug_text text="'Gate_Manage_API: build_gate invoked without valid macro Id.'"
-                    chance="100" filter="scripts" />
+                  <debug_text text="'Gate Manage API: build_gate without a valid macro id'" chance="$traceChance" />
                   <set_value name="$errorInfo" exact="'InvalidMacroId'" />
                   <set_value name="$errorDetail" exact="'Macro Id is missing or invalid'" />
                 </do_if>
                 <do_if value="not $args.$offset? or @$args.$offset == null">
-                  <debug_text text="'Gate_Manage_API: build_gate invoked without valid offset.'"
-                    chance="100" filter="scripts" />
+                  <debug_text text="'Gate Manage API: build_gate without a valid offset'" chance="$traceChance" />
                   <set_value name="$errorInfo" exact="'InvalidOffset'" />
                   <set_value name="$errorDetail" exact="'Offset is missing or invalid'" />
                 </do_if>
@@ -136,93 +175,75 @@
                   <!-- Missing rotation is not an error: it falls back to the map rotation, as it always has. -->
                   <do_if value="not @$args.$getRotationFromMap">
                     <do_if value="not $args.$rotation? or @$args.$rotation == null">
-                      <debug_text text="'Gate_Manage_API: build_gate invoked without rotation, falling back to the map rotation.'"
-                        chance="100" filter="scripts" />
+                      <debug_text text="'Gate Manage API: build_gate without a rotation, the map rotation is used'" chance="$traceChance" />
                     </do_if>
                   </do_if>
                 </do_if>
               </do_elseif>
               <do_elseif value="$command == 'connect_gates' or $command == 'disconnect_gates'">
                 <do_if value="not $args.$gateSource? or @$args.$gateSource == null or not @$args.$gateSource.isclass.{class.gate}">
-                  <debug_text text="'Gate_Manage_API: %s invoked without valid source gate.'.[$command]"
-                    chance="100" filter="scripts" />
+                  <debug_text text="'Gate Manage API: %s without a valid source gate'.[$command]" chance="$traceChance" />
                   <set_value name="$errorInfo" exact="'InvalidSourceGate'" />
                   <set_value name="$errorDetail" exact="'Source gate is missing or invalid'" />
                 </do_if>
                 <do_if value="not $args.$gateTarget? or @$args.$gateTarget == null or not @$args.$gateTarget.isclass.{class.gate}">
-                  <debug_text text="'Gate_Manage_API: %s invoked without valid target gate.'.[$command]"
-                    chance="100" filter="scripts" />
+                  <debug_text text="'Gate Manage API: %s without a valid target gate'.[$command]" chance="$traceChance" />
                   <set_value name="$errorInfo" exact="'InvalidTargetGate'" />
                   <set_value name="$errorDetail" exact="'Target gate is missing or invalid'" />
                 </do_if>
                 <do_if value="$command == 'connect_gates' and @$args.$gateSource.isaccelerator != @$args.$gateTarget.isaccelerator">
-                  <debug_text text="'Gate_Manage_API: connect_gates invoked with incompatible gate types (accelerator vs normal)'"
-                    chance="100" filter="scripts" />
+                  <debug_text text="'Gate Manage API: connect_gates with an accelerator and a jump gate'" chance="$traceChance" />
                   <set_value name="$errorInfo" exact="'IncompatibleGateTypes'" />
                   <set_value name="$errorDetail" exact="'Cannot connect accelerator gate to normal gate'" />
                 </do_if>
               </do_elseif>
               <do_elseif value="$command == 'destroy_gate'">
                 <do_if value="not $args.$gate? or @$args.$gate == null or not @$args.$gate.isclass.{class.gate}">
-                  <debug_text text="'Gate_Manage_API: destroy_gate invoked without valid gate.'"
-                    chance="100" filter="scripts" />
+                  <debug_text text="'Gate Manage API: destroy_gate without a valid gate'" chance="$traceChance" />
                   <set_value name="$errorInfo" exact="'InvalidGate'" />
                   <set_value name="$errorDetail" exact="'Gate is missing or invalid'" />
                 </do_if>
               </do_elseif>
               <do_elseif value="$command == 'mark_gate' or $command == 'unmark_gate'">
                 <do_if value="not $args.$gate? or @$args.$gate == null or not @$args.$gate.isclass.{class.gate}">
-                  <debug_text text="'Gate_Manage_API: %s invoked without valid gate.'.[$command]"
-                    chance="100" filter="scripts" />
+                  <debug_text text="'Gate Manage API: %s without a valid gate'.[$command]" chance="$traceChance" />
                   <set_value name="$errorInfo" exact="'InvalidGate'" />
                   <set_value name="$errorDetail" exact="'Gate is missing or invalid'" />
                 </do_if>
               </do_elseif>
               <do_elseif value="$command == 'get_macro_tables'">
                 <do_if value="not $callback? or $callback == ''">
-                  <debug_text text="'Gate_Manage_API: get_macro_tables invoked without callback function.'"
-                    chance="100" filter="scripts" />
+                  <debug_text text="'Gate Manage API: get_macro_tables without a callback'" chance="$traceChance" />
                   <set_value name="$errorInfo" exact="'InvalidCallback'" />
                   <set_value name="$errorDetail" exact="'Callback function is missing or invalid'" />
                 </do_if>
               </do_elseif>
               <do_else>
-                <debug_text text="'Gate_Manage_API: Request invoked with unknown command %s'.[$command]"
-                  chance="100" filter="scripts" />
+                <debug_text text="'Gate Manage API: Request with the unknown command %s'.[$command]" chance="$traceChance" />
                 <set_value name="$errorInfo" exact="'UnknownCommand'" />
                 <set_value name="$errorDetail" exact="'Command is unknown'" />
               </do_else>
               <do_if value="not $args? or @$args == null">
-                <debug_text text="'Gate_Manage_API: build_gate missing required parameters.'"
-                  chance="100" filter="scripts" />
+                <debug_text text="'Gate Manage API: Request without its required parameters'" chance="$debugChance" />
               </do_if>
               <do_elseif value="$errorInfo? and @$errorInfo != null">
                 <set_value name="$args.$result" exact="'error'" />
                 <set_value name="$args.$info" exact="$errorInfo" />
                 <set_value name="$args.$detail" exact="@$errorDetail" />
-                <debug_text text="'Gate_Manage_API: Request error %s: %s. Callback: %s. Args: %s'.[$args.$info, $args.$detail, $args.$callback, $args]"
-                  chance="100" filter="scripts" />
-                <do_if value="$args.$callback? and @$args.$callback != null">
-                  <debug_text text="'Gate_Manage_API: invoking callback %s with error result.'.[@$args.$callback]"
-                    chance="100" filter="scripts" />
+                <debug_text text="'Gate Manage API: %s refused: %s, %s'.[$command, $args.$info, $args.$detail]" chance="$debugChance" />
+                <debug_text text="'Gate Manage API: refused request, callback %s, args %s'.[@$args.$callback, $args]" chance="$traceChance" />
+                <do_if value="$args.$callback? and @$args.$callback.exists">
                   <signal_cue_instantly cue="$args.$callback" param="$args" />
                 </do_if>
               </do_elseif>
               <do_else>
                 <do_if value="$command == 'destroy_gate'">
-                  <debug_text text="'Gate Gate_Manage_API: destroying gate %s in sector %s'.[@$args.$gate.knownname, @$args.$gate.sector.knownname]"
-                    chance="100"
-                    filter="scripts" />
+                  <debug_text text="'Gate Manage API: destroying %s in %s'.[@$args.$gate.debugname, @$args.$gate.sector.debugname]" chance="$debugChance" />
                   <set_value name="$args.$name" exact="'%s'.[@$args.$gate.knownname]" />
                   <find_sector name="$args.$sector" macro="@$args.$gate.sector.macro" />
-                  <debug_text
-                    text="'Gate_Manage_API: Gate %s: Active %s, Wreck %s. State %s. Sector: %s' .[@$args.$gate, @$args.$gate.isactive, @$args.$gate.iswreck, @$args.$gate.state, @$args.$gate.sector.name]"
-                    chance="100" filter="scripts" />
-                  <debug_text text="'Gate_Manage_API: Gates %s. Args %s'.[@$GatesToDestroy, @$LastArgs]" chance="100"
-                    filter="scripts" />
-                  <clear_list list="$LastArgs" />
+                  <debug_text text="'Gate Manage API: %s: active %s, wreck %s, state %s'.[@$args.$gate.debugname, @$args.$gate.isactive, @$args.$gate.iswreck, @$args.$gate.state]" chance="$traceChance" />
+                  <debug_text text="'Gate Manage API: gates %s, args %s'.[@$GatesToDestroy, @$LastArgs]" chance="$traceChance" />
                   <append_to_list name="$LastArgs" exact="$args" />
-                  <clear_group group="$GatesToDestroy" />
                   <add_to_group groupname="$GatesToDestroy" object="$args.$gate" />
                   <destroy_object object="$args.$gate" explosion="false" />
                 </do_if>
@@ -231,14 +252,13 @@
                     <set_value name="player.entity.$GateManageAPIRequest" exact="[]" />
                   </do_if>
                   <append_to_list name="player.entity.$GateManageAPIRequest" exact="$args" />
-                  <debug_text
-                    text="'Gate_Manage_API: Request invoked with command %s and args: %s'.[$command, $args]"
-                    chance="100" filter="scripts" />
+                  <debug_text text="'Gate Manage API: %s passed to the Lua side, args %s'.[$command, $args]" chance="$traceChance" />
                   <raise_lua_event name="'GateManageAPI.Request'" />
                 </do_else>
               </do_else>
               <remove_value name="$args" />
             </do_else>
+            <include_actions ref="ClearDebugChances" />
           </actions>
         </cue>
 
@@ -261,42 +281,29 @@
             - build_gate: if successful, will contain $gate: the created gate object
             - get_macro_tables: if successful, will contain $gatesMacro: a list of gate macros
           -->
-        <cue name="Response" instantiate="true" namespace="this">
+        <cue name="Response" instantiate="true" namespace="this" version="2">
           <conditions>
             <event_ui_triggered screen="'Gate_Manage_API'" control="'Response'" />
           </conditions>
           <actions>
-            <debug_text
-              text="'Gate_Manage_API: Capture_Results invoked with data in $GateManageAPIResponse: %s'.[player.entity.$GateManageAPIResponse]"
-              chance="100" filter="scripts" />
-            <!--Look
-            up the action by id to get the callback.-->
-            <set_value name="$result" exact="player.entity.$GateManageAPIResponse" />
-
-            <do_if
-              value="@$result.$command == 'build_gate' and @$result.$result == 'success' and $result.$gate? and @$result.$gate != null and @$result.$ownerId == 'null'">
-              <debug_text text="'Gate_Manage_API: Setting owner of built gate %s from %s to null (no owner)'.[@$result.$gate, @$result.$gate.owner.id]"
-                chance="100" filter="scripts" />
-              <set_owner object="$result.$gate" faction="null" />
-              <debug_text text="'Gate_Manage_API: Gate %s owner is now %s (%s)'.[@$result.$gate, @$result.$gate.owner, @$result.$gate.owner.id]"
-                chance="100" filter="scripts" />
-            </do_if>
-
-            <!--Handle
-            the callback, if it is still valid.-->
-            <!--Note:
-            need to cast the object into an MD suitable component.-->
-            <do_if value="$result.$callback? and $result.$callback.exists">
-
-              <!--Make
-              a copy of the params to pass to the callback.
-              This is to avoid issues with references and changes to the original data.-->
-              <set_value name="$result" exact="player.entity.$GateManageAPIResponse.clone" />
-
-              <!--Populate
-              with result as param-->
-              <signal_cue_instantly cue="$result.$callback" param="$result" />
-            </do_if>
+            <include_actions ref="ReadDebugChances" />
+            <!-- Lua queues every answer of a frame; the first event takes them all, the later ones find none -->
+            <set_value name="$results" exact="if (typeof @player.entity.$GateManageAPIResponses) == datatype.list then player.entity.$GateManageAPIResponses else []" />
+            <remove_value name="player.entity.$GateManageAPIResponses" />
+            <do_for_each name="$result" in="$results">
+              <debug_text text="'Gate Manage API: response from the Lua side: %s'.[$result]" chance="$traceChance" />
+              <do_if
+                value="@$result.$command == 'build_gate' and @$result.$result == 'success' and $result.$gate? and @$result.$gate != null and @$result.$ownerId == 'null'">
+                <debug_text text="'Gate Manage API: built gate %s, owner %s set to none'.[@$result.$gate.debugname, @$result.$gate.owner.id]" chance="$traceChance" />
+                <set_owner object="$result.$gate" faction="null" />
+                <debug_text text="'Gate Manage API: gate %s owner is now %s'.[@$result.$gate.debugname, @$result.$gate.owner.id]" chance="$traceChance" />
+              </do_if>
+              <do_if value="$result.$callback? and @$result.$callback.exists">
+                <signal_cue_instantly cue="$result.$callback" param="$result" />
+              </do_if>
+            </do_for_each>
+            <remove_value name="$results" />
+            <include_actions ref="ClearDebugChances" />
           </actions>
         </cue>
 
@@ -309,45 +316,120 @@
             This cue will handle the destruction of gates and invoke the callback function specified in the destroy_gate command, if any.
           - If the gate is not found in the group, it will be ignored.
         -->
-        <cue name="On_Destroy" instantiate="true">
+        <cue name="On_Destroy" instantiate="true" version="2">
           <conditions>
             <event_object_destroyed group="@$GatesToDestroy" check="false" />
           </conditions>
           <actions>
-            <debug_text text="'Gate_Manage_API: On_Destroy invoked. With gates%s, and args %s'.[@$GatesToDestroy, @$LastArgs]"
-              chance="100" filter="scripts" />
-            <do_if value="not $GatesToDestroy? or @$GatesToDestroy == null">
-              <create_group groupname="$GatesToDestroy" />
-            </do_if>
-            <clear_group group="$GatesToDestroy" />
+            <include_actions ref="ReadDebugChances" />
+            <debug_text text="'Gate Manage API: On_Destroy with gates %s and args %s'.[@$GatesToDestroy, @$LastArgs]" chance="$traceChance" />
             <do_if value="not $LastArgs? or @$LastArgs == null">
               <create_list name="$LastArgs" />
             </do_if>
-            <set_value name="$args" exact="@$LastArgs.last" />
-            <debug_text text="'Gate_Manage_API: On_Destroy invoked with stored args table %s'.[@$args]"
-              chance="100" filter="scripts" />
-            <do_if value="not $args? or @$args == null">
-              <debug_text text="'Gate_Manage_API: On_Destroy invoked without valid stored args table.'"
-                chance="100" filter="scripts" />
+            <set_value name="$args" exact="null" />
+            <do_for_each name="$pending" in="$LastArgs" counter="$i" reverse="true">
+              <do_if value="$pending.$gate == event.object">
+                <set_value name="$args" exact="$pending" />
+                <!-- removed first: a destroy_gate sent from the callback stores its own args -->
+                <remove_value name="$LastArgs.{$i}" />
+                <break />
+              </do_if>
+            </do_for_each>
+            <remove_value name="$pending" />
+            <do_if value="@$args == null">
+              <debug_text text="'Gate Manage API: %s was destroyed, but no destroy_gate args are stored for it'.[@event.object.debugname]" chance="$debugChance" />
             </do_if>
             <do_else>
-              <debug_text
-                text="'Gate_Manage_API: Gate %s destroyed. Active %s, Wreck %s. State %s. Name: %s, Sector: %s' .[@event.object, @event.object.isactive, @event.object.iswreck, @event.object.state, @event.object.knownname, @event.object.sector.knownname]"
-                chance="100" filter="scripts" />
+              <debug_text text="'Gate Manage API: %s destroyed in %s'.[@event.object.debugname, @event.object.sector.debugname]" chance="$debugChance" />
               <set_value name="$args.$result" exact="'success'" />
               <set_value name="$args.$info" exact="'GatesDestroyed'" />
-              <!-- cleared first: a destroy_gate sent from the callback stores its own args -->
-              <clear_list list="$LastArgs" />
-              <do_if value="$args.$callback? and @$args.$callback != null">
+              <include_actions ref="ClearDebugChances" />
+              <do_if value="$args.$callback? and @$args.$callback.exists">
                 <signal_cue_instantly cue="$args.$callback" param="$args" />
               </do_if>
             </do_else>
             <remove_value name="$args" />
+            <include_actions ref="ClearDebugChances" />
           </actions>
         </cue>
       </cues>
     </cue>
 
+    <cue name="Options" version="1">
+      <actions>
+        <include_actions ref="Ensure_Config" />
+      </actions>
+      <cues>
+        <cue name="Register_Menu" instantiate="true" version="1">
+          <conditions>
+            <event_cue_signalled cue="md.Simple_Menu_API.Reloaded" />
+          </conditions>
+          <actions>
+            <signal_cue_instantly cue="md.Simple_Menu_API.Register_Options_Menu"
+              param="table[
+                $id      = 'gate_manage_api_options_menu',
+                $columns = 12,
+                $title   = {1972092453, 1},
+                $onOpen  = Options_Menu,
+              ]" />
+          </actions>
+        </cue>
+
+        <cue name="Options_Menu" instantiate="true" version="1">
+          <conditions>
+            <event_cue_signalled />
+          </conditions>
+          <actions>
+            <include_actions ref="Ensure_Config" />
+            <set_value name="$cfg" exact="player.entity.$GateManageAPIConfig" />
+
+            <run_actions ref="md.Options_Helper.Add_Title_Row">
+              <param name="title" value="{1972092453, 90900}" />
+            </run_actions>
+            <set_value name="$debugLevelOptions" exact="[
+              table[$text = {1972092453, 90911}, $value = 'none'],
+              table[$text = {1972092453, 90912}, $value = 'debug'],
+              table[$text = {1972092453, 90913}, $value = 'trace']
+            ]" />
+            <set_value name="$debugLevelIndexes" exact="['none', 'debug', 'trace']" />
+            <set_value name="$debugLevelCurrentIndex" exact="$debugLevelIndexes.indexof.{@$cfg.$debugLevel}" />
+            <do_if value="$debugLevelCurrentIndex == 0">
+              <set_value name="$debugLevelCurrentIndex" exact="1" />
+            </do_if>
+            <run_actions ref="md.Options_Helper.Add_Dropdown">
+              <param name="id" value="'debugLevel'" />
+              <param name="options" value="$debugLevelOptions" />
+              <param name="currentIndex" value="$debugLevelCurrentIndex" />
+              <param name="col" value="1" />
+              <param name="textColSpan" value="6" />
+              <param name="text" value="{1972092453, 90910}" />
+              <param name="dropdownColSpan" value="6" />
+              <param name="handle" value="Handle_Dropdown_Changed" />
+            </run_actions>
+
+            <remove_value name="$debugLevelOptions" />
+            <remove_value name="$debugLevelIndexes" />
+            <remove_value name="$debugLevelCurrentIndex" />
+            <remove_value name="$cfg" />
+          </actions>
+        </cue>
+
+        <cue name="Handle_Dropdown_Changed" instantiate="true" version="1">
+          <conditions>
+            <event_cue_signalled />
+          </conditions>
+          <actions>
+            <set_value name="$resultTable" exact="player.entity.$GateManageAPIConfig" />
+            <include_actions ref="md.Options_Helper.Process_Dropdown_Changed" />
+            <remove_value name="$resultTable" />
+            <raise_lua_event name="'GateManageAPI.ConfigChanged'" />
+            <include_actions ref="ReadDebugChances" />
+            <debug_text text="'Gate Manage API: Options: %s set to %s'.[event.param.$echo.$valueId, @event.param.$option.$value]" chance="$debugChance" />
+            <include_actions ref="ClearDebugChances" />
+          </actions>
+        </cue>
+      </cues>
+    </cue>
 
   </cues>
 </mdscript>

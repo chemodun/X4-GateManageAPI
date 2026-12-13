@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Gate Manage API - Ukrainian text, page 1972092453 -->
+<diff>
+  <add sel="/language">
+    <page id="1972092453" title="Gate Manage API" descr="" voice="no">
+      <t id="1">Gate Manage API</t>
+
+      <!-- Section: Debug (90900) -->
+      <t id="90900">Налагодження</t>
+      <t id="90910">Рівень налагодження</t>
+      <t id="90911">Відсутній</t>
+      <t id="90912">Налагодження</t>
+      <t id="90913">Трасування</t>
+    </page>
+  </add>
+</diff>

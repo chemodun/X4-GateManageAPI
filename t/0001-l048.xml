@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Gate Manage API - Polish text, page 1972092453 -->
+<diff>
+  <add sel="/language">
+    <page id="1972092453" title="Gate Manage API" descr="" voice="no">
+      <t id="1">Gate Manage API</t>
+
+      <!-- Section: Debug (90900) -->
+      <t id="90900">Debugowanie</t>
+      <t id="90910">Poziom debugowania</t>
+      <t id="90911">Brak</t>
+      <t id="90912">Debugowanie</t>
+      <t id="90913">Ślad</t>
+    </page>
+  </add>
+</diff>
