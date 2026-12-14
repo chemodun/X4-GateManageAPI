@@ -10,10 +10,38 @@ Provides an in‑game API for managing Jump Gates and Accelerators in X4: Founda
 [*] Provides lists of available gate and accelerator macros id's.
 [*] Asynchronous command processing with callback support.
 [/list]
+[h2][b]Requirements[/b][/h2]
+[list]
+[*] [b]X4: Foundations[/b]: Version [b]8.00[/b] or higher.
+[*] [b]Mod Support APIs[/b]: Version [b]1.95[/b] or higher by [url=https://next.nexusmods.com/profile/sirnukes?gameId=2659]SirNukes[/url].
+[list]
+[*] Available on Steam: [url=https://steamcommunity.com/sharedfiles/filedetails/?id=2042901274]SirNukes Mod Support APIs[/url]
+[*] Available on Nexus Mods: [url=https://www.nexusmods.com/x4foundations/mods/503]Mod Support APIs[/url]
+[/list]
+[*] [b]Options Helper[/b]: Version [b]1.10[/b] or higher by [url=https://next.nexusmods.com/profile/ChemODun/mods?gameId=2659]Chem O`Dun[/url].
+[list]
+[*] Available on Steam: [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3715253556]Options Helper[/url]
+[*] Available on Nexus Mods: [url=https://www.nexusmods.com/x4foundations/mods/2089]Options Helper[/url]
+[/list]
+[*] [b]Print Extension List[/b]: Version [b]1.00[/b] or higher by [url=https://next.nexusmods.com/profile/ChemODun/mods?gameId=2659]Chem O`Dun[/url].
+[list]
+[*] Available on Steam: [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3770927339]Print Extension List[/url]
+[*] Available on Nexus Mods: [url=https://www.nexusmods.com/x4foundations/mods/2191]Print Extension List[/url]
+[/list]
+[*] [b]Lua Log API[/b]: Version [b]1.00[/b] or higher by [url=https://next.nexusmods.com/profile/ChemODun/mods?gameId=2659]Chem O`Dun[/url].
+[list]
+[*] Available on Steam: [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3823580916]Lua Log API[/url]
+[*] Available on Nexus Mods: [url=https://www.nexusmods.com/x4foundations/mods/2473]Lua Log API[/url]
+[/list]
+[/list]
 [h2][b]Installation[/b][/h2]
 
 You can download the latest version via Steam client - [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3588643062]Gate Manage API[/url]
 Or you can do it via the Nexus Mods - [url=https://www.nexusmods.com/x4foundations/mods/1856]Gate Manage API[/url]
+
+[h2][b]Save state[/b][/h2]
+
+[b]No[/b] (removing the extension does not break saves).
 
 [h2][b]Usage[/b][/h2]
 
@@ -174,6 +202,10 @@ So, if some mod adds new gates or accelerators with different icons, they will n
 
 [i]If someone knows a better way to identify the type of macro, please let me know.[/i]
 
+[h2][b]Options[/b][/h2]
+
+In the game's Extension Options, the Gate Manage API page has a Debug Level setting (None, Debug, Trace) for the game log.
+
 [h2][b]Reference[/b][/h2]
 
 Currently, there is only one mod that uses this API - [b]Gate Manager[/b], from version 1.16 and above:
@@ -197,10 +229,20 @@ Currently, there is only one mod that uses this API - [b]Gate Manager[/b], from 
 
 [h2][1.03] - 2026-12-??[/h2]
 [list]
+[*] Added
+[list]
+[*] Options page with a Debug Level setting for the game log
+[/list]
+[*] Changed
+[list]
+[*] Log lines are written only at the chosen debug level
+[*] Requires X4: Foundations 8.00, Mod Support APIs 1.95, Options Helper, Print Extension List and Lua Log API
+[/list]
 [*] Fixed
 [list]
 [*] [b]connect_gates[/b] wrote three [b]unknown key 'isaccelerator'[/b] errors to the log on every call
 [*] A [b]destroy_gate[/b] sent from the callback of another [b]destroy_gate[/b] got no answer
+[*] Several requests sent in the same frame failed with [b]MissingArgs[/b] instead of each getting its own answer
 [/list]
 [/list]
 [h2][1.02] - 2026-09-08[/h2]
