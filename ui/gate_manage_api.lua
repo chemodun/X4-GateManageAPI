@@ -346,9 +346,7 @@ end
 
 function GateManageAPI.DisconnectGate(args)
   local gateSource = toUniverseId(args.gateSource)
-  local sectorSource = GetComponentData(gateSource, "sector")
   local gateTarget = toUniverseId(args.gateTarget)
-  local sectorTarget = GetComponentData(gateTarget, "sector")
 
   if gateSource == 0 then
     args.info = "InvalidGateID"
@@ -367,6 +365,9 @@ function GateManageAPI.DisconnectGate(args)
     reportError(args)
     return
   end
+
+  local sectorSource = GetComponentData(gateSource, "sector")
+  local sectorTarget = GetComponentData(gateTarget, "sector")
 
   C.RemoveGateConnection(gateSource, gateTarget)
 
@@ -450,6 +451,13 @@ function GateManageAPI.Init()
   RegisterEvent("GateManageAPI.Request", GateManageAPI.ProcessRequest)
   AddUITriggeredEvent("Gate_Manage_API", "Reloaded")
   GateManageAPI.CollectGateMacros()
+  -- What a save or a UI reload left waiting: answers go out again, requests run now.
+  if GateManageAPI.playerId ~= 0 then
+    if type(GetNPCBlackboard(GateManageAPI.playerId, "$GateManageAPIResponses")) == "table" then
+      AddUITriggeredEvent("Gate_Manage_API", "Response")
+    end
+    GateManageAPI.ProcessRequest()
+  end
 end
 
 Register_Require_With_Init("extensions.gate_manage_api.ui.gate_manage_api", GateManageAPI, GateManageAPI.Init)

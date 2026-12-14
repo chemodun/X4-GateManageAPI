@@ -138,7 +138,7 @@ Disconnects two connected Jump Gates or Accelerators.
 
 - `$command`: string, must be 'disconnect_gates'.
 - `$gateSource`: gate object (required), the first (source) gate to disconnect.
-- `$gateTarget`: gate object (required), the second (target) gate to disconnect.
+- `$gateTarget`: gate object (required), the second (target) gate to disconnect. A source gate that is not connected to it is refused with `NotConnected`.
 - `$callback`: function, the callback function to invoke with the result.
 
 ### destroy_gate
@@ -230,6 +230,8 @@ Currently, there is only one mod that uses this API - `Gate Manager`, from versi
   - `connect_gates` wrote three `unknown key 'isaccelerator'` errors to the log on every call
   - A `destroy_gate` sent from the callback of another `destroy_gate` got no answer
   - Several requests sent in the same frame failed with `MissingArgs` instead of each getting its own answer
+  - `disconnect_gates` ran for two gates that were not connected to each other
+  - A request or an answer that waited through a save or a UI reload went on only with the next request
 
 ### [1.02] - 2026-09-08
 

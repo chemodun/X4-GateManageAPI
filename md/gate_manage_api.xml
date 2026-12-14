@@ -191,6 +191,11 @@
                   <set_value name="$errorInfo" exact="'InvalidTargetGate'" />
                   <set_value name="$errorDetail" exact="'Target gate is missing or invalid'" />
                 </do_if>
+                <do_if value="$command == 'disconnect_gates' and $errorInfo == null and @$args.$gateSource.exit != $args.$gateTarget">
+                  <debug_text text="'Gate Manage API: disconnect_gates with two gates that are not connected to each other'" chance="$traceChance" />
+                  <set_value name="$errorInfo" exact="'NotConnected'" />
+                  <set_value name="$errorDetail" exact="'Source gate is not connected to the target gate'" />
+                </do_if>
                 <do_if value="$command == 'connect_gates' and @$args.$gateSource.isaccelerator != @$args.$gateTarget.isaccelerator">
                   <debug_text text="'Gate Manage API: connect_gates with an accelerator and a jump gate'" chance="$traceChance" />
                   <set_value name="$errorInfo" exact="'IncompatibleGateTypes'" />
