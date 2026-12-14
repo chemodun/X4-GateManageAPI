@@ -219,7 +219,7 @@ Currently, there is only one mod that uses this API - `Gate Manager`, from versi
 
 ## Changelog
 
-### [1.03] - 2026-12-??
+### [1.03] - 2026-12-14
 
 - Added
   - Options page with a Debug Level setting for the game log

@@ -2,12 +2,12 @@
 <content
   id="ws_3588643062"
   author="Chem O`Dun"
-  version="102"
-  date="2026-09-08"
+  version="103"
+  date="2026-12-14"
   save="false"
   sync="false"
   enabled="true"
-  lastupdate="1788860083"
+  lastupdate="1797252720"
   name="Gate Manage API"
   description="Provides an in-game API for managing Jump Gates and Accelerators in X4: Foundations. The API supports creating, connecting or disconnecting, and destroying gates and accelerators.">
   <text language="7"
